@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "503 自动重试",
+    "description": "模型在代理回合中的请求返回 HTTP 503 时等待并重试。每个步骤最多重试 10 次（计入内置重试策略已进行的重试；若内置策略已超过 10 次，本插件不再追加），聊天界面显示为同一条重试链。默认退避为 2 秒到 60 秒（总计约 6 分钟）。只重试 HTTP 状态为 503（或错误消息以 503 开头）的失败；其他错误保持不变，后台直接发起的模型调用（如会话标题生成）不会重试。每次重试都会产生一次新的计费请求。服务端 Retry-After 超过 maxDelayMs 时按 maxDelayMs 截断。可在 profile 的 cordis.patch.yml 中配置 statuses、maxRetries、initialDelayMs、maxDelayMs 和 jitterRatio（无设置页面）；禁用该行即可关闭。"
+  }
+}

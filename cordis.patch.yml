@@ -1,0 +1,9 @@
+- insert:
+    - id: retry-503
+      name: '@livebug/dsh-retry-503'
+      config:
+        statuses: [503]
+        maxRetries: 10
+        initialDelayMs: 2000
+        maxDelayMs: 60000
+        jitterRatio: 0.2

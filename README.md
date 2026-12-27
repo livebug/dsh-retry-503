@@ -1,0 +1,104 @@
+# dsh-retry-503
+
+Wait and retry model requests in an agent turn when the model API returns HTTP 503, so a temporary provider outage does not end the turn.
+
+English | [中文](README.zh.md)
+
+## What it does
+
+- Retries HTTP 503 failures of model requests in an agent turn.
+- Also catches 503 responses whose body makes the built-in policy classify the failure as `INVALID_REQUEST`, which is not retried by default.
+- Default policy: up to 10 retries per step, with 2 s to 60 s exponential backoff and 20% jitter (about 6 minutes total).
+- Counts retries already made by the built-in `dsh-llm-retry` policy and reuses its retry id, so the Chat UI shows one combined retry chain.
+- Honors a provider `Retry-After` delay, capped at `maxDelayMs`.
+- Cancels an active wait when the turn is cancelled or the plugin is disabled or removed.
+- Leaves other errors to the built-in policy. Direct `ctx.llm.stream()` calls, such as session-title generation, are not retried.
+- Each retry is another billed provider request.
+
+## Why it is needed
+
+Some OpenAI-compatible providers return HTTP 503 with a body such as:
+
+```json
+{
+  "message": "The service is temporarily unavailable. Please try again later.",
+  "type": "invalid_request_error",
+  "code": "21201"
+}
+```
+
+The built-in retry policy classifies that failure as `INVALID_REQUEST` and does not retry it. This plugin matches the HTTP status instead, so the turn waits and tries again.
+
+## Requirements
+
+- DSH `0.3.0-rc.5` or a compatible `0.3.x` release.
+- The standard base profile already provides the agent loop and `dsh-llm-retry`.
+
+## Install
+
+From the **Plugins** page: **Installed → Add plugin**, then paste:
+
+```text
+https://github.com/livebug/dsh-retry-503
+```
+
+Or use `plugin_manager`:
+
+```text
+install_bundle  target: git+https://github.com/livebug/dsh-retry-503.git
+```
+
+Local development: point `install_bundle` at this directory, which links the checkout so edits reload through HMR.
+
+## Configuration
+
+The bundle inserts the `retry-503` row with these defaults:
+
+```yaml
+- id: retry-503
+  config:
+    statuses: [503]
+    maxRetries: 10
+    initialDelayMs: 2000
+    maxDelayMs: 60000
+    jitterRatio: 0.2
+```
+
+There is no settings page. Override the row in the profile's `cordis.patch.yml` to change the policy:
+
+```yaml
+- id: retry-503
+  config:
+    statuses: [503]
+    maxRetries: 20
+    initialDelayMs: 3000
+    maxDelayMs: 120000
+    jitterRatio: 0.2
+```
+
+Disable the row in Plugin Manager to turn retries off and restore the previous behavior.
+
+## Behaviour
+
+| Situation | Result |
+|---|---|
+| HTTP 503 with `INVALID_REQUEST` (for example SCNet) | Retried by this plugin |
+| HTTP 503 classified `SERVER` | Built-in policy retries first, then this plugin continues the same chain until the budget is exhausted |
+| Other errors | Handled by the existing policy, unchanged |
+| Retry budget exhausted | Failure delegated to other recovery listeners, then the turn ends |
+| Turn cancelled or plugin disabled | Active wait aborted |
+| Direct `ctx.llm.stream()` call (for example session-title generation) | Not retried |
+
+The plugin reads `llm/retry` events for the same provider, turn, and step. If the built-in policy already made more than `maxRetries` retries, this plugin adds none.
+
+## Development
+
+The plugin is plain JavaScript with no build step and no runtime dependencies.
+
+```sh
+node --test test/retry-503.test.mjs
+```
+
+## License
+
+MIT
