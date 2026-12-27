@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 export const name = 'retry-503'
 
 const DEFAULTS = Object.freeze({
-  statuses: Object.freeze([503]),
+  statuses: Object.freeze([503, 429]),
   maxRetries: 10,
   initialDelayMs: 2000,
   maxDelayMs: 60000,

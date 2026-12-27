@@ -1,9 +1,9 @@
 {
   "name": "@livebug/dsh-retry-503",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "Waits and retries HTTP 503 failures of model requests in an agent turn.",
+  "description": "Waits and retries HTTP 503 and 429 failures of model requests in an agent turn.",
   "license": "MIT",
   "author": "livebug",
   "homepage": "https://github.com/livebug/dsh-retry-503#readme",
@@ -19,7 +19,8 @@
     "deepseek-harness",
     "dsh-plugin",
     "retry",
-    "503"
+    "503",
+    "429"
   ],
   "exports": {
     ".": "./index.js",

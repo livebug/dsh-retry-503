@@ -127,6 +127,28 @@ test('delegates non-matching statuses', async () => {
   await harness.dispose()
 })
 
+test('retries a 429 by default', async () => {
+  const harness = createHarness()
+  apply(harness.ctx, fastConfig)
+  const listener = harness.listener('agent/request-error')
+  const session = createSession('session-429')
+  const result = await listener(
+    payloadFor(session, {
+      failure: failure({
+        message: '429: {"message":"Rate limit reached","type":"rate_limit_error","code":"429"}',
+        code: 'RATE_LIMIT',
+        status: 429,
+      }),
+    }),
+    async () => undefined,
+  )
+  assert.deepEqual(result, { kind: 'retry' })
+  assert.equal(session.events[0].data.failure.status, 429)
+  assert.equal(session.events[0].data.failure.code, 'RATE_LIMIT')
+  assert.equal(session.events[0].data.retry, 1)
+  await harness.dispose()
+})
+
 test('honors a downstream retry decision', async () => {
   const harness = createHarness()
   apply(harness.ctx, fastConfig)

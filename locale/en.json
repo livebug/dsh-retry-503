@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "503 retry",
-    "description": "Waits and retries HTTP 503 failures of model requests in an agent turn. Up to 10 retries per step, counting retries already made by the built-in retry policy (if that policy already made more, this plugin adds no retries); the Chat UI shows one combined retry chain. Default backoff is 2 seconds to 60 seconds (about 6 minutes total). Only HTTP 503 failures, or messages starting with 503, are retried; other errors are unchanged, and direct background LLM calls are not retried. Each retry is billed. A provider Retry-After delay is capped at maxDelayMs. Configure statuses, maxRetries, initialDelayMs, maxDelayMs, and jitterRatio in the profile's cordis.patch.yml (no settings page); disable the row to turn it off."
+    "title": "HTTP 503/429 retry",
+    "description": "Waits and retries HTTP 503 and 429 failures of model requests in an agent turn. Up to 10 retries per step, counting retries already made by the built-in retry policy (if that policy already made more, this plugin adds no retries); the Chat UI shows one combined retry chain. Default backoff is 2 seconds to 60 seconds (about 6 minutes total). Only HTTP 503/429 failures, or messages starting with those codes, are retried; other errors are unchanged, and direct background LLM calls are not retried. Each retry is billed. A provider Retry-After delay is capped at maxDelayMs. Configure statuses, maxRetries, initialDelayMs, maxDelayMs, and jitterRatio in the profile's cordis.patch.yml (no settings page); disable the row to turn it off."
   }
 }

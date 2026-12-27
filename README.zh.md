@@ -1,13 +1,13 @@
 # dsh-retry-503
 
-模型在代理回合中的请求返回 HTTP 503 时等待并重试，避免临时性的服务不可用直接结束本轮。
+模型在代理回合中的请求返回 HTTP 503 或 429 时等待并重试，避免临时性的服务不可用或限流直接结束本轮。
 
 [English](README.md) | 中文
 
 ## 功能
 
-- 重试代理回合中返回 HTTP 503 的模型请求。
-- 也能处理响应体让内置策略把它归类为 `INVALID_REQUEST`、从而默认不重试的 503。
+- 重试代理回合中返回 HTTP 503 或 429 的模型请求。
+- 也能处理响应体让内置策略把它归类为非重试错误的情况，例如带 `INVALID_REQUEST` 响应体的 503，或没有被归类为 `RATE_LIMIT` 的 429。
 - 默认策略：每个步骤最多重试 10 次，退避 2 秒到 60 秒，带 20% 抖动（总计约 6 分钟）。
 - 计入内置 `dsh-llm-retry` 已经做过的重试，并复用它的重试 id，聊天界面显示为一条合并的重试链。
 - 服务端返回 `Retry-After` 时按它等待，但不超过 `maxDelayMs`。
@@ -28,6 +28,8 @@
 ```
 
 内置重试策略会把它归类为 `INVALID_REQUEST`，因此不会重试。本插件改为按 HTTP 状态匹配，于是本轮会等待并再次尝试。
+
+HTTP 429 通常会被归类为 `RATE_LIMIT`，由内置策略重试。本插件也按 HTTP 状态匹配，因此能覆盖被误分类的 429，并在内置预算用完后沿同一条重试链继续。
 
 ## 前置条件
 
@@ -57,7 +59,7 @@ install_bundle  target: git+https://github.com/livebug/dsh-retry-503.git
 ```yaml
 - id: retry-503
   config:
-    statuses: [503]
+    statuses: [503, 429]
     maxRetries: 10
     initialDelayMs: 2000
     maxDelayMs: 60000
@@ -69,7 +71,7 @@ install_bundle  target: git+https://github.com/livebug/dsh-retry-503.git
 ```yaml
 - id: retry-503
   config:
-    statuses: [503]
+    statuses: [503, 429]
     maxRetries: 20
     initialDelayMs: 3000
     maxDelayMs: 120000
@@ -78,12 +80,15 @@ install_bundle  target: git+https://github.com/livebug/dsh-retry-503.git
 
 在插件页禁用该行即可关闭重试，恢复原行为。
 
+行 id 仍保留为 `retry-503`，以兼容已有的 profile 覆盖配置；插件现在同时处理 429。
+
 ## 行为
 
 | 情况 | 结果 |
 |---|---|
 | HTTP 503 且被归类为 `INVALID_REQUEST`（例如 SCNet） | 由本插件重试 |
 | HTTP 503 且被归类为 `SERVER` | 内置策略先重试，然后本插件沿同一条链继续，直到预算用完 |
+| HTTP 429（通常为 `RATE_LIMIT`） | 内置策略符合条件时先重试；本插件也按 HTTP 状态匹配，并沿同一条链继续 |
 | 其他错误 | 仍由现有策略处理，保持不变 |
 | 重试预算用完 | 交给其他恢复监听器，随后结束本轮 |
 | 本轮取消或插件禁用 | 中止正在进行的等待 |
