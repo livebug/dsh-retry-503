@@ -33,8 +33,14 @@ HTTP 429 is normally classified as `RATE_LIMIT` and retried by the built-in poli
 
 ## Requirements
 
-- DSH `0.3.0-rc.5` or a compatible `0.3.x` release.
+- DSH `0.2.x`, `0.3.x`, or `0.4.x` (tested on `0.2.2-rc.5`, `0.3.0-rc.5`, and `0.4.1-alpha.2`).
 - The standard base profile already provides the agent loop and `dsh-llm-retry`.
+
+## Compatibility
+
+- DSH 0.2 and 0.3 dispatch failures on `agent/request-error`; DSH 0.4 dispatches them on `agent/request-finish`. The plugin registers both and normalizes their payloads.
+- DSH 0.2 sessions expose `snapshotEvents` rather than `readEvents`; the plugin falls back to it when `readEvents` is absent.
+- The `engines.dsh` range is `>=0.2.0-0 <0.5.0-0`.
 
 ## Install
 

@@ -49,6 +49,13 @@ function createSession(id) {
   }
 }
 
+function createLegacySession(id) {
+  const session = createSession(id)
+  delete session.readEvents
+  session.snapshotEvents = () => [...session.events]
+  return session
+}
+
 function failure(overrides = {}) {
   return {
     message: '503: {"message":"The service is temporarily unavailable.","type":"invalid_request_error","code":"21201"}',
@@ -65,6 +72,22 @@ function payloadFor(session, overrides = {}) {
     step: 1,
     provider: 'scnet',
     failure: failure(),
+    signal: new AbortController().signal,
+    ...overrides,
+  }
+}
+
+function payloadForFinish(session, overrides = {}) {
+  return {
+    agent: { session },
+    turn: 1,
+    step: 1,
+    attemptId: 'attempt-1',
+    config: { provider: 'scnet', model: 'test-model' },
+    reason: { kind: 'error', failure: failure() },
+    startTime: 0,
+    endTime: 1,
+    retryPolicy: undefined,
     signal: new AbortController().signal,
     ...overrides,
   }
@@ -146,6 +169,52 @@ test('retries a 429 by default', async () => {
   assert.equal(session.events[0].data.failure.status, 429)
   assert.equal(session.events[0].data.failure.code, 'RATE_LIMIT')
   assert.equal(session.events[0].data.retry, 1)
+  await harness.dispose()
+})
+
+test('handles the 0.4 request-finish failure payload', async () => {
+  const harness = createHarness()
+  apply(harness.ctx, fastConfig)
+  const listener = harness.listener('agent/request-finish')
+  const session = createSession('session-0.4')
+  const result = await listener(payloadForFinish(session), async () => undefined)
+  assert.deepEqual(result, { kind: 'retry' })
+  assert.equal(session.events[0].type, 'llm/retry')
+  assert.equal(session.events[0].data.provider, 'scnet')
+  assert.equal(session.events[0].data.failure.status, 503)
+  await harness.dispose()
+})
+
+test('ignores successful 0.4 request-finish payloads', async () => {
+  const harness = createHarness()
+  apply(harness.ctx, fastConfig)
+  const listener = harness.listener('agent/request-finish')
+  const session = createSession('session-0.4-stop')
+  let nextCalls = 0
+  const result = await listener(
+    payloadForFinish(session, { reason: { kind: 'stop' } }),
+    async () => {
+      nextCalls++
+      return undefined
+    },
+  )
+  assert.equal(result, undefined)
+  assert.equal(nextCalls, 1)
+  assert.equal(session.events.length, 0)
+  await harness.dispose()
+})
+
+test('falls back to snapshotEvents on 0.2 sessions', async () => {
+  const harness = createHarness()
+  apply(harness.ctx, fastConfig)
+  const listener = harness.listener('agent/request-error')
+  const session = createLegacySession('session-0.2')
+  const payload = payloadFor(session)
+  assert.deepEqual(await listener(payload, async () => undefined), { kind: 'retry' })
+  assert.deepEqual(await listener(payload, async () => undefined), { kind: 'retry' })
+  assert.equal(session.events[0].data.retry, 1)
+  assert.equal(session.events[2].data.retry, 2)
+  assert.equal(session.events[0].data.retryId, session.events[2].data.retryId)
   await harness.dispose()
 })
 

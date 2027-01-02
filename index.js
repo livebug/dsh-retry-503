@@ -101,6 +101,39 @@ function cancellableDelay(delayMs, signal) {
   })
 }
 
+function normalizePayload(payload) {
+  if (payload === null || typeof payload !== 'object') return undefined
+  if (payload.agent?.session === undefined || payload.signal === undefined) return undefined
+
+  // DSH 0.4 renamed the failure hook to `agent/request-finish` and moved the
+  // provider and failure under `config` and `reason`.
+  if ('reason' in payload) {
+    const reason = payload.reason
+    if (reason?.kind !== 'error' && reason?.kind !== 'aborted') return undefined
+    const failure = reason.failure
+    const provider = payload.config?.provider
+    if (failure === undefined || typeof provider !== 'string') return undefined
+    return {
+      agent: payload.agent,
+      turn: payload.turn,
+      step: payload.step,
+      provider,
+      failure,
+      signal: payload.signal,
+    }
+  }
+
+  if (payload.failure === undefined || typeof payload.provider !== 'string') return undefined
+  return {
+    agent: payload.agent,
+    turn: payload.turn,
+    step: payload.step,
+    provider: payload.provider,
+    failure: payload.failure,
+    signal: payload.signal,
+  }
+}
+
 export function apply(ctx, config) {
   const policy = validateConfig(config)
   const policyKey = JSON.stringify([
@@ -115,10 +148,16 @@ export function apply(ctx, config) {
   const active = new Set()
   const random = Math.random
 
+  async function readSessionEvents(session) {
+    if (typeof session.readEvents === 'function') return await session.readEvents()
+    if (typeof session.snapshotEvents === 'function') return session.snapshotEvents()
+    throw new Error('retry-503: session exposes no event reader')
+  }
+
   async function readRetryState(agent, provider, turn, step) {
     let events
     try {
-      events = await agent.session.readEvents()
+      events = await readSessionEvents(agent.session)
     } catch (error) {
       ctx.logger.warn('retry-503: could not read session events; starting a fresh retry chain: %o', error)
       return { retry: 0, retryId: undefined }
@@ -181,15 +220,27 @@ export function apply(ctx, config) {
     return { kind: 'retry' }
   }
 
-  const disposeListener = ctx.on('agent/request-error', (payload, next) => {
+  function track(payload, next) {
     const operation = recover(payload, next)
     const tracked = operation.finally(() => active.delete(tracked))
     active.add(tracked)
     return tracked
-  })
+  }
+
+  function onRequestError(payload, next) {
+    const normalized = normalizePayload(payload)
+    return normalized === undefined ? next() : track(normalized, next)
+  }
+
+  // 0.2 and 0.3 dispatch `agent/request-error`; 0.4 dispatches
+  // `agent/request-finish` for every finished attempt. Registering both keeps
+  // one implementation working across the supported DSH versions.
+  const disposeError = ctx.on('agent/request-error', onRequestError)
+  const disposeFinish = ctx.on('agent/request-finish', onRequestError)
 
   ctx.effect(() => async () => {
-    disposeListener()
+    disposeError()
+    disposeFinish()
     lifetime.abort(new Error('retry-503 plugin disposed'))
     await Promise.allSettled([...active])
   }, 'retry-503: abort and drain active retries')

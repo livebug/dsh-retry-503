@@ -33,8 +33,14 @@ HTTP 429 通常会被归类为 `RATE_LIMIT`，由内置策略重试。本插件�
 
 ## 前置条件
 
-- DSH `0.3.0-rc.5` 或兼容的 `0.3.x` 版本。
+- DSH `0.2.x`、`0.3.x` 或 `0.4.x`（已在 `0.2.2-rc.5`、`0.3.0-rc.5` 和 `0.4.1-alpha.2` 上验证）。
 - 标准 base profile 已经提供 agent loop 和 `dsh-llm-retry`。
+
+## 兼容性
+
+- DSH 0.2 和 0.3 在 `agent/request-error` 上分发失败事件；DSH 0.4 改为 `agent/request-finish`。插件同时监听两者并统一其载荷。
+- DSH 0.2 的 Session 提供 `snapshotEvents` 而没有 `readEvents`；插件在缺少 `readEvents` 时会回退到它。
+- `engines.dsh` 范围为 `>=0.2.0-0 <0.5.0-0`。
 
 ## 安装
 

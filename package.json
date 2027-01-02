@@ -1,6 +1,6 @@
 {
   "name": "@livebug/dsh-retry-503",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Waits and retries HTTP 503 and 429 failures of model requests in an agent turn.",
@@ -40,7 +40,7 @@
     "test": "node --test test/retry-503.test.mjs"
   },
   "engines": {
-    "dsh": "^0.3.0-rc.5"
+    "dsh": ">=0.2.0-0 <0.5.0-0"
   },
   "dsh": {
     "bundle": {
